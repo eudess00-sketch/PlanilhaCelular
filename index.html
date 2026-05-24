@@ -61,7 +61,6 @@ function criarLinhaPlano(mes) { return { mes, vrPrevisto: '', vrPago: '', data: 
 function criarLinhaFinanciamento(anoMes) { return { anoMes, vrPrevisto: '', vrPago: '', vencimento: '', pagamento: '' }; }
 function criarLinhaValorAnual(ano) { return { ano, valor: '' }; }
 function criarLinhaItem() { return { item: '', valor: '', data: '' }; }
-function criarLinhaBrenda() { return { emprestimo: '', vrPago: '', pagoOutros: '', data: '', dataPagamento: '' }; }
 function criarLinhaOficina() { return { item: '', valor: '', vencimento: '', pagamento: '' }; }
 function criarLinhaSeguro() { return { vrPrevisto: '', vrPago: '', vencimento: '', pagamento: '' }; }
 function criarLinhaCartao() { return { descricao: '', valor: '', data: '' }; }
@@ -88,8 +87,6 @@ function criarDadosPadrao() {
   for (let a = 2026; a <= 2060; a++) valAnual.push(criarLinhaValorAnual(String(a)));
   const manut = []; for (let i = 0; i < 100; i++) manut.push(criarLinhaItem());
 
-  const brenda = []; for (let i = 0; i < 100; i++) brenda.push(criarLinhaBrenda());
-
   const lazer = []; for (let i = 0; i < 30; i++) lazer.push(criarLinhaItem());
   const diversos = []; for (let i = 0; i < 30; i++) diversos.push(criarLinhaItem());
 
@@ -98,7 +95,6 @@ function criarDadosPadrao() {
   const ps = []; for (let i = 0; i < 20; i++) ps.push(criarLinhaCartao());
 
   return {
-    brenda: brenda,
     carroMoto: { carro: g60, moto: g60m, mecanicoCarro: mecC, mecanicoMoto: mecM, seguroCarro: segC },
     cartao: { cef: cef, mercadoPago: mp, portoSeguro: ps },
     casa: {
@@ -142,7 +138,6 @@ function migrarDados() {
   if (!data.planos.farmacia) data.planos.farmacia = p.planos.farmacia;
   if (!data.planos.jadapax) data.planos.jadapax = p.planos.jadapax;
   if (!data.outros) data.outros = p.outros;
-  if (!data.brenda) data.brenda = p.brenda;
   salvar();
 }
 
@@ -152,7 +147,6 @@ function salvar() { localStorage.setItem('planilhaData', JSON.stringify(data)); 
 function $(id) { return document.getElementById(id); }
 
 const CORES = {
-  brenda:   { m: '#4527A0', s: ['#311B92','#5E35B1'] },
   carroMoto:{ m: '#2E7D32', s: ['#1B5E20','#43A047','#66BB6A','#81C784','#A5D6A7'] },
   cartao:   { m: '#E65100', s: ['#BF360C','#EF6C00','#F57C00'] },
   casa:     { m: '#4E342E', s: ['#3E2723','#5D4037','#795548','#8D6E63','#A1887F','#BCAAA4'] },
@@ -189,9 +183,6 @@ function abrirTodos() {
 function render() {
   let html = '';
 
-  // Brenda
-  html += acordeao('Brenda', 'sec-brenda', tabelaBrenda(data.brenda, 'brenda'), false, CORES.brenda);
-
   // Carro/Moto
   let cm = acordeao('Gasolina Carro', 'sec-cm-carro', tabelaValorData(data.carroMoto.carro, 'carroMoto.carro'), true, CORES.carroMoto, 0);
   cm += acordeao('Gasolina Moto', 'sec-cm-moto', tabelaValorData(data.carroMoto.moto, 'carroMoto.moto'), true, CORES.carroMoto, 1);
@@ -212,7 +203,7 @@ function render() {
   ch += acordeao('Luz', 'sec-cs-luz', tabelaMeses(data.casa.luz, 'casa.luz'), true, CORES.casa, 1);
   ch += acordeao('Internet', 'sec-cs-internet', tabelaMeses(data.casa.internet, 'casa.internet'), true, CORES.casa, 2);
   ch += acordeao('Financiamento', 'sec-cs-financ', tabelaFinanciamento(data.casa.financiamento, 'casa.financiamento'), true, CORES.casa, 3);
-  ch += acordeao('Valor Anual', 'sec-cs-valor-anual', tabelaValorAnual(data.casa.valorAnual, 'casa.valorAnual'), true, CORES.casa, 4);
+  ch += acordeao('Valor Financiamento Pago Anual', 'sec-cs-valor-anual', tabelaValorAnual(data.casa.valorAnual, 'casa.valorAnual'), true, CORES.casa, 4);
   ch += acordeao('Manutencao', 'sec-cs-manut', tabelaItem(data.casa.manutencao, 'casa.manutencao'), true, CORES.casa, 5);
   html += acordeao('Casa', 'sec-casa', ch, false, CORES.casa);
 
@@ -424,25 +415,6 @@ function tabelaItem(rows, path) {
   return h;
 }
 
-function tabelaBrenda(rows, path) {
-  const tPago = sumCol(rows, 'vrPago');
-  const tOutros = sumCol(rows, 'pagoOutros');
-  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaBrenda('${path}')">+ Linha</button></div>
-  <div class="wrapper"><table><thead><tr><th>Emprestimo</th><th>Vr Pago</th><th>Pago Outros</th><th>Data</th><th>Data Pagamento</th><th></th></tr></thead><tbody>`;
-  rows.forEach((r, i) => {
-    h += `<tr>
-      <td><input value="${r.emprestimo}" onchange="setVal('${path}',${i},'emprestimo',this.value)"></td>
-      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPago)}" onchange="setVal('${path}',${i},'vrPago',this.value)"></td>
-      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.pagoOutros)}" onchange="setVal('${path}',${i},'pagoOutros',this.value)"></td>
-      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.data}" onchange="setVal('${path}',${i},'data',this.value)"></td>
-      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.dataPagamento}" onchange="setVal('${path}',${i},'dataPagamento',this.value)"></td>
-      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
-    </tr>`;
-  });
-  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(tPago)}</td><td>${fmt(tOutros)}</td><td>-</td><td>-</td><td></td></tr></tfoot></table></div>`;
-  return h;
-}
-
 function tabelaOficina(rows, path) {
   const total = sumCol(rows, 'valor');
   let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaOficina('${path}')">+ Linha</button></div>
@@ -564,7 +536,6 @@ function addLinhaFinanc(path) {
 
 function addLinhaVA(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaValorAnual('')); salvar(); render(); }
 function addLinhaItem(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaItem()); salvar(); render(); }
-function addLinhaBrenda(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaBrenda()); salvar(); render(); }
 function addLinhaOficina(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaOficina()); salvar(); render(); }
 function addLinhaSeguro(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaSeguro()); salvar(); render(); }
 function addLinhaCartao(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaCartao()); salvar(); render(); }
@@ -576,12 +547,6 @@ function exportarCSV() {
   const addRow = (...c) => { csv += c.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',') + '\n'; };
 
   addRow('Planilha de Controle Financeiro'); addRow('');
-
-  addRow('BRENDA');
-  addRow('Emprestimo','Vr Pago','Pago Outros','Data','Data Pagamento');
-  for (const r of data.brenda) addRow(r.emprestimo, r.vrPago, r.pagoOutros, r.data, r.dataPagamento);
-  addRow('TOTAL','', fmt(sumCol(data.brenda,'vrPago')), fmt(sumCol(data.brenda,'pagoOutros')), '');
-  addRow('');
 
   addRow('CARRO/MOTO');
   for (const sub of ['carro','moto']) {
@@ -616,7 +581,7 @@ function exportarCSV() {
   addRow('  FINANCIAMENTO'); addRow('Ano/Mes','Vr Previsto','Vr Pago','Vencimento','Pagamento');
   for (const r of data.casa.financiamento) addRow(r.anoMes, r.vrPrevisto, r.vrPago, r.vencimento, r.pagamento);
   addRow('TOTAL', fmt(sumCol(data.casa.financiamento,'vrPrevisto')), fmt(sumCol(data.casa.financiamento,'vrPago'))); addRow('');
-  addRow('  VALOR ANUAL'); addRow('Ano','Valor');
+  addRow('  VALOR FINANCIAMENTO PAGO ANUAL'); addRow('Ano','Valor');
   for (const r of data.casa.valorAnual) addRow(r.ano, r.valor);
   addRow('TOTAL','', fmt(sumCol(data.casa.valorAnual,'valor'))); addRow('');
   addRow('  MANUTENCAO'); addRow('Item','Valor','Data');
@@ -673,9 +638,6 @@ function exportarExcel() {
     XLSX.utils.book_append_sheet(wb, ws, nome.substring(0, 31));
   }
 
-  addSec('Brenda',['Emprestimo','Vr Pago','Pago Outros','Data','Data Pagamento'], data.brenda,
-    [['emprestimo','s'],['vrPago','num'],['pagoOutros','num'],['data','s'],['dataPagamento','s']]);
-
   addSec('Carro',['Valor','Data'], data.carroMoto.carro, [['valor','num'],['data','s']]);
   addSec('Moto',['Valor','Data'], data.carroMoto.moto, [['valor','num'],['data','s']]);
   addSec('Mecanico Carro',['Item','Valor','Vencimento','Pagamento'], data.carroMoto.mecanicoCarro,
@@ -697,7 +659,7 @@ function exportarExcel() {
     [['mes','s'],['vrPrevisto','num'],['vrPago','num'],['dtVencimento','s'],['dtPagamento','s']]);
   addSec('Casa Financiamento',['Ano/Mes','Vr Previsto','Vr Pago','Vencimento','Pagamento'], data.casa.financiamento,
     [['anoMes','s'],['vrPrevisto','num'],['vrPago','num'],['vencimento','s'],['pagamento','s']]);
-  addSec('Casa Valor Anual',['Ano','Valor'], data.casa.valorAnual, [['ano','s'],['valor','num']]);
+  addSec('Casa Valor Financiamento Pago Anual',['Ano','Valor'], data.casa.valorAnual, [['ano','s'],['valor','num']]);
   addSec('Casa Manutencao',['Item','Valor','Data'], data.casa.manutencao, [['item','s'],['valor','num'],['data','s']]);
 
   addSec('E-commerce',['Mercado','Valor','Data'], data.ecommerce, [['mercado','s'],['valor','num'],['data','s']]);
@@ -726,7 +688,6 @@ function importarExcel(input) {
   reader.onload = function(e) {
     const wb = XLSX.read(e.target.result, { type: 'array' });
     const map = [
-      ['Brenda', 'brenda', ['emprestimo','vrPago','pagoOutros','data','dataPagamento']],
       ['Carro', 'carroMoto.carro', ['valor','data']],
       ['Moto', 'carroMoto.moto', ['valor','data']],
       ['Mecanico Carro', 'carroMoto.mecanicoCarro', ['item','valor','vencimento','pagamento']],
@@ -739,7 +700,7 @@ function importarExcel(input) {
       ['Casa Luz', 'casa.luz', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
       ['Casa Internet', 'casa.internet', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
       ['Casa Financiamento', 'casa.financiamento', ['anoMes','vrPrevisto','vrPago','vencimento','pagamento']],
-      ['Casa Valor Anual', 'casa.valorAnual', ['ano','valor']],
+      ['Casa Valor Financiamento Pago Anual', 'casa.valorAnual', ['ano','valor']],
       ['Casa Manutencao', 'casa.manutencao', ['item','valor','data']],
       ['E-commerce', 'ecommerce', ['mercado','valor','data']],
       ['Lazer', 'outros.lazer', ['item','valor','data']],
