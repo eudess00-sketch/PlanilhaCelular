@@ -93,10 +93,16 @@ function criarDadosPadrao() {
   const cef = []; for (let i = 0; i < 20; i++) cef.push(criarLinhaCartao());
   const mp = []; for (let i = 0; i < 20; i++) mp.push(criarLinhaCartao());
   const ps = []; for (let i = 0; i < 20; i++) ps.push(criarLinhaCartao());
+  const nubank = []; for (let i = 0; i < 20; i++) nubank.push(criarLinhaCartao());
+  const c6 = []; for (let i = 0; i < 20; i++) c6.push(criarLinhaCartao());
+  const inter = []; for (let i = 0; i < 20; i++) inter.push(criarLinhaCartao());
+  const itau = []; for (let i = 0; i < 20; i++) itau.push(criarLinhaCartao());
+  const bradesco = []; for (let i = 0; i < 20; i++) bradesco.push(criarLinhaCartao());
+  const bancoDoBrasil = []; for (let i = 0; i < 20; i++) bancoDoBrasil.push(criarLinhaCartao());
 
   return {
     carroMoto: { carro: g60, moto: g60m, mecanicoCarro: mecC, mecanicoMoto: mecM, seguroCarro: segC },
-    cartao: { cef: cef, mercadoPago: mp, portoSeguro: ps },
+    cartao: { cef: cef, mercadoPago: mp, portoSeguro: ps, nubank: nubank, c6: c6, inter: inter, itau: itau, bradesco: bradesco, bancoDoBrasil: bancoDoBrasil },
     casa: {
       agua: criarMeses(), luz: criarMeses(), internet: criarMeses(),
       financiamento: financ, valorAnual: valAnual, manutencao: manut
@@ -121,6 +127,12 @@ function migrarDados() {
   if (!data.carroMoto.seguroCarro) data.carroMoto.seguroCarro = p.carroMoto.seguroCarro;
 
   if (!data.cartao) data.cartao = p.cartao;
+  if (!data.cartao.nubank) data.cartao.nubank = p.cartao.nubank;
+  if (!data.cartao.c6) data.cartao.c6 = p.cartao.c6;
+  if (!data.cartao.inter) data.cartao.inter = p.cartao.inter;
+  if (!data.cartao.itau) data.cartao.itau = p.cartao.itau;
+  if (!data.cartao.bradesco) data.cartao.bradesco = p.cartao.bradesco;
+  if (!data.cartao.bancoDoBrasil) data.cartao.bancoDoBrasil = p.cartao.bancoDoBrasil;
 
   if (!data.casa.agua && data.agua) data.casa.agua = data.agua;
   if (!data.casa.luz && data.luz) data.casa.luz = data.luz;
@@ -148,7 +160,7 @@ function $(id) { return document.getElementById(id); }
 
 const CORES = {
   carroMoto:{ m: '#2E7D32', s: ['#1B5E20','#43A047','#66BB6A','#81C784','#A5D6A7'] },
-  cartao:   { m: '#E65100', s: ['#BF360C','#EF6C00','#F57C00'] },
+  cartao:   { m: '#E65100', s: ['#BF360C','#EF6C00','#F57C00','#FF8F00','#FF6F00','#E65100','#D84315','#3E2723','#4E342E'] },
   casa:     { m: '#4E342E', s: ['#3E2723','#5D4037','#795548','#8D6E63','#A1887F','#BCAAA4'] },
   ecom:     { m: '#00695C', s: ['#004D40','#00897B'] },
   outros:   { m: '#37474F', s: ['#263238','#546E7A'] },
@@ -195,6 +207,12 @@ function render() {
   let ct = acordeao('CEF', 'sec-ct-cef', tabelaCartao(data.cartao.cef, 'cartao.cef'), true, CORES.cartao, 0);
   ct += acordeao('Mercado Pago', 'sec-ct-mp', tabelaCartao(data.cartao.mercadoPago, 'cartao.mercadoPago'), true, CORES.cartao, 1);
   ct += acordeao('Porto Seguro', 'sec-ct-ps', tabelaCartao(data.cartao.portoSeguro, 'cartao.portoSeguro'), true, CORES.cartao, 2);
+  ct += acordeao('Nubank', 'sec-ct-nubank', tabelaCartao(data.cartao.nubank, 'cartao.nubank'), true, CORES.cartao, 3);
+  ct += acordeao('C6', 'sec-ct-c6', tabelaCartao(data.cartao.c6, 'cartao.c6'), true, CORES.cartao, 4);
+  ct += acordeao('Inter', 'sec-ct-inter', tabelaCartao(data.cartao.inter, 'cartao.inter'), true, CORES.cartao, 5);
+  ct += acordeao('Itau', 'sec-ct-itau', tabelaCartao(data.cartao.itau, 'cartao.itau'), true, CORES.cartao, 6);
+  ct += acordeao('Bradesco', 'sec-ct-bradesco', tabelaCartao(data.cartao.bradesco, 'cartao.bradesco'), true, CORES.cartao, 7);
+  ct += acordeao('Banco Do Brasil', 'sec-ct-bb', tabelaCartao(data.cartao.bancoDoBrasil, 'cartao.bancoDoBrasil'), true, CORES.cartao, 8);
   html += acordeao('Cartao', 'sec-cartao', ct, false, CORES.cartao);
 
   // Casa
@@ -565,8 +583,8 @@ function exportarCSV() {
   addRow('TOTAL', fmt(sumCol(data.carroMoto.seguroCarro,'vrPrevisto')), fmt(sumCol(data.carroMoto.seguroCarro,'vrPago'))); addRow('');
 
   addRow('CARTAO');
-  for (const sub of ['cef','mercadoPago','portoSeguro']) {
-    const nome = {cef:'CEF',mercadoPago:'Mercado Pago',portoSeguro:'Porto Seguro'}[sub];
+  for (const sub of ['cef','mercadoPago','portoSeguro','nubank','c6','inter','itau','bradesco','bancoDoBrasil']) {
+    const nome = {cef:'CEF',mercadoPago:'Mercado Pago',portoSeguro:'Porto Seguro',nubank:'Nubank',c6:'C6',inter:'Inter',itau:'Itau',bradesco:'Bradesco',bancoDoBrasil:'Banco Do Brasil'}[sub];
     addRow('  '+nome); addRow('Descricao','Valor','Data');
     for (const r of data.cartao[sub]) addRow(r.descricao, r.valor, r.data);
     addRow('TOTAL','', fmt(sumCol(data.cartao[sub],'valor'))); addRow('');
@@ -650,6 +668,12 @@ function exportarExcel() {
   addSec('CEF',['Descricao','Valor','Data'], data.cartao.cef, [['descricao','s'],['valor','num'],['data','s']]);
   addSec('Mercado Pago',['Descricao','Valor','Data'], data.cartao.mercadoPago, [['descricao','s'],['valor','num'],['data','s']]);
   addSec('Porto Seguro',['Descricao','Valor','Data'], data.cartao.portoSeguro, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('Nubank',['Descricao','Valor','Data'], data.cartao.nubank, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('C6',['Descricao','Valor','Data'], data.cartao.c6, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('Inter',['Descricao','Valor','Data'], data.cartao.inter, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('Itau',['Descricao','Valor','Data'], data.cartao.itau, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('Bradesco',['Descricao','Valor','Data'], data.cartao.bradesco, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('Banco Do Brasil',['Descricao','Valor','Data'], data.cartao.bancoDoBrasil, [['descricao','s'],['valor','num'],['data','s']]);
 
   addSec('Casa Agua',['Mes','Vr Previsto','Vr Pago','Dt Vencimento','Dt Pagamento'], data.casa.agua,
     [['mes','s'],['vrPrevisto','num'],['vrPago','num'],['dtVencimento','s'],['dtPagamento','s']]);
@@ -696,6 +720,12 @@ function importarExcel(input) {
       ['CEF', 'cartao.cef', ['descricao','valor','data']],
       ['Mercado Pago', 'cartao.mercadoPago', ['descricao','valor','data']],
       ['Porto Seguro', 'cartao.portoSeguro', ['descricao','valor','data']],
+      ['Nubank', 'cartao.nubank', ['descricao','valor','data']],
+      ['C6', 'cartao.c6', ['descricao','valor','data']],
+      ['Inter', 'cartao.inter', ['descricao','valor','data']],
+      ['Itau', 'cartao.itau', ['descricao','valor','data']],
+      ['Bradesco', 'cartao.bradesco', ['descricao','valor','data']],
+      ['Banco Do Brasil', 'cartao.bancoDoBrasil', ['descricao','valor','data']],
       ['Casa Agua', 'casa.agua', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
       ['Casa Luz', 'casa.luz', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
       ['Casa Internet', 'casa.internet', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
