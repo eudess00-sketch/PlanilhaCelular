@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planilha Financeira</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f0f2f5; color: #333; padding: 12px; }
+h1 { text-align: center; font-size: 1.3rem; margin: 12px 0 16px; color: #1a1a2e; }
+.accordion { background: #fff; border-radius: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.1); overflow: hidden; }
+.accordion-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; cursor: pointer; font-weight: 600; font-size: .95rem; color: #fff; user-select: none; }
+.accordion-header.sub { font-size: .88rem; padding: 10px 16px 10px 28px; }
+.accordion-header .arrow { transition: transform .2s; font-size: .75rem; }
+.accordion-header.open .arrow { transform: rotate(180deg); }
+.accordion-body { display: none; padding: 8px; }
+.accordion-body.open { display: block; }
+.wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: .82rem; min-width: max-content; }
+th, td { border: 1px solid #d0d0d0; padding: 6px 8px; text-align: left; white-space: nowrap; }
+th { background: #e8eaf6; font-weight: 600; position: sticky; top: 0; }
+td input { width: 100%; min-width: 70px; border: none; background: transparent; font: inherit; outline: none; padding: 2px 0; }
+td input:focus { background: #fffde7; }
+tr.total td { font-weight: 700; background: #e8eaf6; border-top: 2px solid #1a1a2e; }
+tr.total td input { font-weight: 700; }
+.actions { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.btn { padding: 6px 14px; border: none; border-radius: 6px; font-size: .8rem; cursor: pointer; background: #e0e0e0; color: #333; }
+.btn-primary { background: #1a1a2e; color: #fff; }
+.btn-danger { background: #e53935; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: .75rem; }
+.export-bar { display: flex; gap: 8px; justify-content: center; margin: 16px 0; flex-wrap: wrap; }
+.empty-msg { text-align: center; padding: 16px; color: #999; font-size: .85rem; }
+@media(max-width:480px){ th, td { padding: 4px 5px; font-size: .78rem; } td input { min-width: 55px; } }
+</style>
+</head>
+<body>
+
+<h1>Planilha de Controle Financeiro</h1>
+<div id="app"></div>
+<div class="export-bar">
+  <button class="btn btn-primary" onclick="exportarCSV()">Exportar CSV</button>
+  <button class="btn btn-primary" onclick="exportarExcel()">Exportar Excel</button>
+  <button class="btn btn-primary" onclick="exportarJSON()">Exportar JSON</button>
+  <button class="btn btn-danger" onclick="if(confirm('Limpar todos os dados?')){localStorage.removeItem('planilhaData');location.reload()}">Limpar Dados</button>
+  <button class="btn btn-primary" onclick="document.getElementById('importInput').click()">Importar Excel</button>
+  <input type="file" id="importInput" accept=".xlsx,.xls" style="display:none" onchange="importarExcel(this)">
+</div>
+
+<script>
+// ========== DATA MODEL ==========
+const MESES = ["Janeiro","Fevereiro","Marco","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+function criarMes(mes) { return { mes, vrPrevisto: '', vrPago: '', dtVencimento: '', dtPagamento: '' }; }
+function criarMeses() { return MESES.map(m => criarMes(m)); }
+
+function criarLinhaValorData() { return { valor: '', data: '' }; }
+function criarLinhaMercadoValorData() { return { mercado: '', valor: '', data: '' }; }
+function criarLinhaPlano(mes) { return { mes, vrPrevisto: '', vrPago: '', data: '' }; }
+
+function criarLinhaFinanciamento(anoMes) { return { anoMes, vrPrevisto: '', vrPago: '', vencimento: '', pagamento: '' }; }
+function criarLinhaValorAnual(ano) { return { ano, valor: '' }; }
+function criarLinhaItem() { return { item: '', valor: '', data: '' }; }
+function criarLinhaBrenda() { return { emprestimo: '', vrPago: '', pagoOutros: '', data: '', dataPagamento: '' }; }
+function criarLinhaOficina() { return { item: '', valor: '', vencimento: '', pagamento: '' }; }
+function criarLinhaSeguro() { return { vrPrevisto: '', vrPago: '', vencimento: '', pagamento: '' }; }
+function criarLinhaCartao() { return { descricao: '', valor: '', data: '' }; }
+function criarLinhaJadapax() { return { valor: '', vencimento: '', vrPago: '', pagamento: '' }; }
+
+function criarDadosPadrao() {
+  const sup = []; for (let i = 0; i < 100; i++) sup.push(criarLinhaMercadoValorData());
+  const eco = []; for (let i = 0; i < 50; i++) eco.push(criarLinhaMercadoValorData());
+
+  const g60 = []; for (let i = 0; i < 60; i++) g60.push(criarLinhaValorData());
+  const g60m = []; for (let i = 0; i < 60; i++) g60m.push(criarLinhaValorData());
+  const mecC = []; for (let i = 0; i < 30; i++) mecC.push(criarLinhaOficina());
+  const mecM = []; for (let i = 0; i < 30; i++) mecM.push(criarLinhaOficina());
+  const segC = []; for (let i = 0; i < 12; i++) segC.push(criarLinhaSeguro());
+
+  const farmacia = []; for (let i = 0; i < 30; i++) farmacia.push(criarLinhaValorData());
+  const jadapax = []; for (let i = 0; i < 12; i++) jadapax.push(criarLinhaJadapax());
+
+  const financ = [];
+  for (let a = 2026; a <= 2060; a++) {
+    for (let m = 0; m < 12; m++) financ.push(criarLinhaFinanciamento(`${a} - ${MESES[m]}`));
+  }
+  const valAnual = [];
+  for (let a = 2026; a <= 2060; a++) valAnual.push(criarLinhaValorAnual(String(a)));
+  const manut = []; for (let i = 0; i < 100; i++) manut.push(criarLinhaItem());
+
+  const brenda = []; for (let i = 0; i < 100; i++) brenda.push(criarLinhaBrenda());
+
+  const lazer = []; for (let i = 0; i < 30; i++) lazer.push(criarLinhaItem());
+  const diversos = []; for (let i = 0; i < 30; i++) diversos.push(criarLinhaItem());
+
+  const cef = []; for (let i = 0; i < 20; i++) cef.push(criarLinhaCartao());
+  const mp = []; for (let i = 0; i < 20; i++) mp.push(criarLinhaCartao());
+  const ps = []; for (let i = 0; i < 20; i++) ps.push(criarLinhaCartao());
+
+  return {
+    brenda: brenda,
+    carroMoto: { carro: g60, moto: g60m, mecanicoCarro: mecC, mecanicoMoto: mecM, seguroCarro: segC },
+    cartao: { cef: cef, mercadoPago: mp, portoSeguro: ps },
+    casa: {
+      agua: criarMeses(), luz: criarMeses(), internet: criarMeses(),
+      financiamento: financ, valorAnual: valAnual, manutencao: manut
+    },
+    ecommerce: eco,
+    outros: { lazer: lazer, diversos: diversos },
+    planos: { saude: MESES.map(m => criarLinhaPlano(m)), odonto: MESES.map(m => criarLinhaPlano(m)), farmacia: farmacia, jadapax: jadapax },
+    supermercados: sup
+  };
+}
+
+let data = JSON.parse(localStorage.getItem('planilhaData'));
+if (!data) { data = criarDadosPadrao(); } else { migrarDados(); }
+
+function migrarDados() {
+  const p = criarDadosPadrao();
+  if (data.gasolina && !data.carroMoto) { data.carroMoto = data.gasolina; }
+  delete data.gasolina;
+  if (!data.carroMoto) data.carroMoto = p.carroMoto;
+  if (!data.carroMoto.mecanicoCarro) data.carroMoto.mecanicoCarro = p.carroMoto.mecanicoCarro;
+  if (!data.carroMoto.mecanicoMoto) data.carroMoto.mecanicoMoto = p.carroMoto.mecanicoMoto;
+  if (!data.carroMoto.seguroCarro) data.carroMoto.seguroCarro = p.carroMoto.seguroCarro;
+
+  if (!data.cartao) data.cartao = p.cartao;
+
+  if (!data.casa.agua && data.agua) data.casa.agua = data.agua;
+  if (!data.casa.luz && data.luz) data.casa.luz = data.luz;
+  if (!data.casa.internet && data.internet) data.casa.internet = data.internet;
+  if (!data.casa.agua) data.casa.agua = p.casa.agua;
+  if (!data.casa.luz) data.casa.luz = p.casa.luz;
+  if (!data.casa.internet) data.casa.internet = p.casa.internet;
+  delete data.agua; delete data.luz; delete data.internet;
+
+  if (!data.casa) data.casa = p.casa;
+  if (!data.casa.financiamento || data.casa.financiamento.length < 12) data.casa.financiamento = p.casa.financiamento;
+  if (!data.casa.valorAnual || data.casa.valorAnual.length < 1) data.casa.valorAnual = p.casa.valorAnual;
+  if (!data.casa.manutencao || data.casa.manutencao.length < 1) data.casa.manutencao = p.casa.manutencao;
+
+  if (!data.planos.farmacia) data.planos.farmacia = p.planos.farmacia;
+  if (!data.planos.jadapax) data.planos.jadapax = p.planos.jadapax;
+  if (!data.outros) data.outros = p.outros;
+  if (!data.brenda) data.brenda = p.brenda;
+  salvar();
+}
+
+function salvar() { localStorage.setItem('planilhaData', JSON.stringify(data)); }
+
+// ========== RENDER ==========
+function $(id) { return document.getElementById(id); }
+
+const CORES = {
+  brenda:   { m: '#4527A0', s: ['#311B92','#5E35B1'] },
+  carroMoto:{ m: '#2E7D32', s: ['#1B5E20','#43A047','#66BB6A','#81C784','#A5D6A7'] },
+  cartao:   { m: '#E65100', s: ['#BF360C','#EF6C00','#F57C00'] },
+  casa:     { m: '#4E342E', s: ['#3E2723','#5D4037','#795548','#8D6E63','#A1887F','#BCAAA4'] },
+  ecom:     { m: '#00695C', s: ['#004D40','#00897B'] },
+  outros:   { m: '#37474F', s: ['#263238','#546E7A'] },
+  planos:   { m: '#AD1457', s: ['#880E4F','#C2185B','#E91E63','#F06292'] },
+  super:    { m: '#C62828', s: ['#B71C1C','#E53935'] },
+};
+
+function acordeao(titulo, id, conteudo, isSub, cor, subIdx) {
+  const bg = isSub ? cor.s[subIdx || 0] : cor.m;
+  return `<div class="accordion">
+    <div class="accordion-header${isSub?' sub':''}" style="background:${bg}" onclick="toggle('${id}')">
+      <span>${titulo}</span>
+      <span class="arrow">&#9660;</span>
+    </div>
+    <div class="accordion-body" id="${id}">${conteudo}</div>
+  </div>`;
+}
+
+function toggle(id) {
+  const body = document.getElementById(id);
+  if (!body) return;
+  const header = body.previousElementSibling;
+  body.classList.toggle('open');
+  header.classList.toggle('open');
+}
+
+function abrirTodos() {
+  document.querySelectorAll('.accordion-body').forEach(b => b.classList.add('open'));
+  document.querySelectorAll('.accordion-header').forEach(h => h.classList.add('open'));
+}
+
+function render() {
+  let html = '';
+
+  // Brenda
+  html += acordeao('Brenda', 'sec-brenda', tabelaBrenda(data.brenda, 'brenda'), false, CORES.brenda);
+
+  // Carro/Moto
+  let cm = acordeao('Gasolina Carro', 'sec-cm-carro', tabelaValorData(data.carroMoto.carro, 'carroMoto.carro'), true, CORES.carroMoto, 0);
+  cm += acordeao('Gasolina Moto', 'sec-cm-moto', tabelaValorData(data.carroMoto.moto, 'carroMoto.moto'), true, CORES.carroMoto, 1);
+  cm += acordeao('Mecanico Carro', 'sec-cm-mecC', tabelaOficina(data.carroMoto.mecanicoCarro, 'carroMoto.mecanicoCarro'), true, CORES.carroMoto, 2);
+  cm += acordeao('Mecanico Moto', 'sec-cm-mecM', tabelaOficina(data.carroMoto.mecanicoMoto, 'carroMoto.mecanicoMoto'), true, CORES.carroMoto, 3);
+  cm += acordeao('Seguro Carro', 'sec-cm-seg', tabelaSeguro(data.carroMoto.seguroCarro, 'carroMoto.seguroCarro'), true, CORES.carroMoto, 4);
+  html += acordeao('Carro/Moto', 'sec-carroMoto', cm, false, CORES.carroMoto);
+
+  // Cartao
+  let ct = acordeao('CEF', 'sec-ct-cef', tabelaCartao(data.cartao.cef, 'cartao.cef'), true, CORES.cartao, 0);
+  ct += acordeao('Mercado Pago', 'sec-ct-mp', tabelaCartao(data.cartao.mercadoPago, 'cartao.mercadoPago'), true, CORES.cartao, 1);
+  ct += acordeao('Porto Seguro', 'sec-ct-ps', tabelaCartao(data.cartao.portoSeguro, 'cartao.portoSeguro'), true, CORES.cartao, 2);
+  html += acordeao('Cartao', 'sec-cartao', ct, false, CORES.cartao);
+
+  // Casa
+  calcValorAnual();
+  let ch = acordeao('Agua', 'sec-cs-agua', tabelaMeses(data.casa.agua, 'casa.agua'), true, CORES.casa, 0);
+  ch += acordeao('Luz', 'sec-cs-luz', tabelaMeses(data.casa.luz, 'casa.luz'), true, CORES.casa, 1);
+  ch += acordeao('Internet', 'sec-cs-internet', tabelaMeses(data.casa.internet, 'casa.internet'), true, CORES.casa, 2);
+  ch += acordeao('Financiamento', 'sec-cs-financ', tabelaFinanciamento(data.casa.financiamento, 'casa.financiamento'), true, CORES.casa, 3);
+  ch += acordeao('Valor Anual', 'sec-cs-valor-anual', tabelaValorAnual(data.casa.valorAnual, 'casa.valorAnual'), true, CORES.casa, 4);
+  ch += acordeao('Manutencao', 'sec-cs-manut', tabelaItem(data.casa.manutencao, 'casa.manutencao'), true, CORES.casa, 5);
+  html += acordeao('Casa', 'sec-casa', ch, false, CORES.casa);
+
+  // E-commerce
+  html += acordeao('E-commerce', 'sec-ecom', tabelaMercadoValorData(data.ecommerce, 'ecommerce'), false, CORES.ecom);
+
+  // Outros
+  let oh = acordeao('Lazer', 'sec-lazer', tabelaItem(data.outros.lazer, 'outros.lazer'), true, CORES.outros, 0);
+  oh += acordeao('Diversos', 'sec-diversos', tabelaItem(data.outros.diversos, 'outros.diversos'), true, CORES.outros, 1);
+  html += acordeao('Outros', 'sec-outros', oh, false, CORES.outros);
+
+  // Planos
+  let ph = acordeao('Plano de Saude', 'sec-psaude', tabelaPlano(data.planos.saude, 'planos.saude'), true, CORES.planos, 0);
+  ph += acordeao('Plano Odontologico', 'sec-podonto', tabelaPlano(data.planos.odonto, 'planos.odonto'), true, CORES.planos, 1);
+  ph += acordeao('Farmacia', 'sec-farmacia', tabelaValorData(data.planos.farmacia, 'planos.farmacia'), true, CORES.planos, 2);
+  ph += acordeao('Jadapax', 'sec-jadapax', tabelaJadapax(data.planos.jadapax, 'planos.jadapax'), true, CORES.planos, 3);
+  html += acordeao('Planos', 'sec-planos', ph, false, CORES.planos);
+
+  // Supermercados
+  html += acordeao('Supermercados', 'sec-super', tabelaMercadoValorData(data.supermercados, 'supermercados'), false, CORES.super);
+
+  html += `<div style="text-align:center;margin:8px 0"><button class="btn btn-primary btn-sm" onclick="abrirTodos()">Abrir todas as secoes</button></div>`;
+
+  const abertos = new Set();
+  document.querySelectorAll('.accordion-body.open').forEach(el => abertos.add(el.id));
+  document.getElementById('app').innerHTML = html;
+  abertos.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.classList.add('open'); if (el.previousElementSibling) el.previousElementSibling.classList.add('open'); }
+  });
+}
+
+function fmt(n) {
+  if (n === '' || n === null || n === undefined) return '';
+  let s = String(n);
+  if (s.includes(',')) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  }
+  const v = parseFloat(s);
+  if (isNaN(v)) return n;
+  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function pfmt(v) {
+  if (v === '' || v === null || v === undefined) return '';
+  let s = String(v);
+  if (s.includes(',')) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  }
+  const num = parseFloat(s);
+  return isNaN(num) ? '' : num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function mascaraMoeda(el) {
+  let v = el.value.replace(/\D/g, '');
+  if (v.length === 0) { el.value = ''; return; }
+  v = v.padStart(3, '0');
+  let cents = v.slice(-2);
+  let ints = v.slice(0, -2).replace(/^0+/, '');
+  if (ints === '') ints = '0';
+  ints = ints.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  el.value = ints + ',' + cents;
+}
+
+function sumCol(arr, key) {
+  let s = 0;
+  arr.forEach(r => {
+    let v = String(r[key] || 0);
+    if (v.includes(',')) {
+      v = v.replace(/\./g, '').replace(',', '.');
+    }
+    const n = parseFloat(v);
+    if (!isNaN(n)) s += n;
+  });
+  return s;
+}
+
+function calcValorAnual() {
+  const va = data.casa.valorAnual;
+  for (const row of va) {
+    const ano = row.ano;
+    let total = 0;
+    for (const f of data.casa.financiamento) {
+      if (f.anoMes && f.anoMes.startsWith(ano)) {
+        let v = String(f.vrPago || 0);
+        if (v.includes(',')) { v = v.replace(/\./g, '').replace(',', '.'); }
+        if (!isNaN(parseFloat(v))) total += parseFloat(v);
+      }
+    }
+    row.valor = total > 0 ? total : '';
+  }
+}
+
+// ========== SECTION RENDERERS ==========
+function tabelaMeses(rows, path) {
+  const tPrev = sumCol(rows, 'vrPrevisto');
+  const tPago = sumCol(rows, 'vrPago');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaMeses('${path}')">+ Mes</button></div>
+  <div class="wrapper"><table><thead><tr><th>Mes</th><th>Vr Previsto</th><th>Vr Pago</th><th>Dt Vencimento</th><th>Dt Pagamento</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.mes}" onchange="setVal('${path}',${i},'mes',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPrevisto)}" onchange="setVal('${path}',${i},'vrPrevisto',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPago)}" onchange="setVal('${path}',${i},'vrPago',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.dtVencimento}" onchange="setVal('${path}',${i},'dtVencimento',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.dtPagamento}" onchange="setVal('${path}',${i},'dtPagamento',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(tPrev)}</td><td>${fmt(tPago)}</td><td>-</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaValorData(rows, path) {
+  const total = sumCol(rows, 'valor');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaVD('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Valor</th><th>Data</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.valor)}" onchange="setVal('${path}',${i},'valor',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.data}" onchange="setVal('${path}',${i},'data',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>${fmt(total)}</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaMercadoValorData(rows, path) {
+  const total = sumCol(rows, 'valor');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaMVD('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Mercado</th><th>Valor</th><th>Data</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.mercado}" onchange="setVal('${path}',${i},'mercado',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.valor)}" onchange="setVal('${path}',${i},'valor',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.data}" onchange="setVal('${path}',${i},'data',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(total)}</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaPlano(rows, path) {
+  const tPrev = sumCol(rows, 'vrPrevisto');
+  const tPago = sumCol(rows, 'vrPago');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaPlano('${path}')">+ Mes</button></div>
+  <div class="wrapper"><table><thead><tr><th>Mes</th><th>Vr Previsto</th><th>Vr Pago</th><th>Data</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.mes}" onchange="setVal('${path}',${i},'mes',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPrevisto)}" onchange="setVal('${path}',${i},'vrPrevisto',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPago)}" onchange="setVal('${path}',${i},'vrPago',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.data}" onchange="setVal('${path}',${i},'data',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(tPrev)}</td><td>${fmt(tPago)}</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaFinanciamento(rows, path) {
+  const tPrev = sumCol(rows, 'vrPrevisto');
+  const tPago = sumCol(rows, 'vrPago');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaFinanc('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Ano/Mes</th><th>Vr Previsto</th><th>Vr Pago</th><th>Vencimento</th><th>Pagamento</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.anoMes}" onchange="setVal('${path}',${i},'anoMes',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPrevisto)}" onchange="setVal('${path}',${i},'vrPrevisto',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPago)}" onchange="setVal('${path}',${i},'vrPago',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.vencimento}" onchange="setVal('${path}',${i},'vencimento',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.pagamento}" onchange="setVal('${path}',${i},'pagamento',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(tPrev)}</td><td>${fmt(tPago)}</td><td>-</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaValorAnual(rows, path) {
+  const total = sumCol(rows, 'valor');
+  let h = `<div class="wrapper"><table><thead><tr><th>Ano</th><th>Valor (soma Vr Pago Financiamento)</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.ano}" onchange="setVal('${path}',${i},'ano',this.value)"></td>
+      <td><span style="font-weight:600;color:#1a1a2e">${fmt(r.valor)}</span></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(total)}</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaItem(rows, path) {
+  const total = sumCol(rows, 'valor');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaItem('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Item</th><th>Valor</th><th>Data</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.item}" onchange="setVal('${path}',${i},'item',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.valor)}" onchange="setVal('${path}',${i},'valor',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.data}" onchange="setVal('${path}',${i},'data',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(total)}</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaBrenda(rows, path) {
+  const tPago = sumCol(rows, 'vrPago');
+  const tOutros = sumCol(rows, 'pagoOutros');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaBrenda('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Emprestimo</th><th>Vr Pago</th><th>Pago Outros</th><th>Data</th><th>Data Pagamento</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.emprestimo}" onchange="setVal('${path}',${i},'emprestimo',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPago)}" onchange="setVal('${path}',${i},'vrPago',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.pagoOutros)}" onchange="setVal('${path}',${i},'pagoOutros',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.data}" onchange="setVal('${path}',${i},'data',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.dataPagamento}" onchange="setVal('${path}',${i},'dataPagamento',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(tPago)}</td><td>${fmt(tOutros)}</td><td>-</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaOficina(rows, path) {
+  const total = sumCol(rows, 'valor');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaOficina('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Item</th><th>Valor</th><th>Vencimento</th><th>Pagamento</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.item}" onchange="setVal('${path}',${i},'item',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.valor)}" onchange="setVal('${path}',${i},'valor',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.vencimento}" onchange="setVal('${path}',${i},'vencimento',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.pagamento}" onchange="setVal('${path}',${i},'pagamento',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(total)}</td><td>-</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaSeguro(rows, path) {
+  const tPrev = sumCol(rows, 'vrPrevisto');
+  const tPago = sumCol(rows, 'vrPago');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaSeguro('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Vr Previsto</th><th>Vr Pago</th><th>Vencimento</th><th>Pagamento</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPrevisto)}" onchange="setVal('${path}',${i},'vrPrevisto',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPago)}" onchange="setVal('${path}',${i},'vrPago',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.vencimento}" onchange="setVal('${path}',${i},'vencimento',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.pagamento}" onchange="setVal('${path}',${i},'pagamento',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>${fmt(tPrev)}</td><td>${fmt(tPago)}</td><td>-</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaCartao(rows, path) {
+  const total = sumCol(rows, 'valor');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaCartao('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Descricao</th><th>Valor</th><th>Data</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input value="${r.descricao}" onchange="setVal('${path}',${i},'descricao',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.valor)}" onchange="setVal('${path}',${i},'valor',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.data}" onchange="setVal('${path}',${i},'data',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>TOTAL</td><td>${fmt(total)}</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+function tabelaJadapax(rows, path) {
+  const tValor = sumCol(rows, 'valor');
+  const tPago = sumCol(rows, 'vrPago');
+  let h = `<div class="actions"><button class="btn btn-sm btn-primary" onclick="addLinhaJadapax('${path}')">+ Linha</button></div>
+  <div class="wrapper"><table><thead><tr><th>Valor</th><th>Vencimento</th><th>Vr Pago</th><th>Pagamento</th><th></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.valor)}" onchange="setVal('${path}',${i},'valor',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.vencimento}" onchange="setVal('${path}',${i},'vencimento',this.value)"></td>
+      <td><input type="text" inputmode="decimal" oninput="mascaraMoeda(this)" onfocus="this.select()" value="${pfmt(r.vrPago)}" onchange="setVal('${path}',${i},'vrPago',this.value)"></td>
+      <td><input type="text" placeholder="dd/mm/aaaa" oninput="mascaraData(this)" value="${r.pagamento}" onchange="setVal('${path}',${i},'pagamento',this.value)"></td>
+      <td><button class="btn btn-sm btn-danger" onclick="delLinha('${path}',${i})">X</button></td>
+    </tr>`;
+  });
+  h += `</tbody><tfoot><tr class="total"><td>${fmt(tValor)}</td><td>-</td><td>${fmt(tPago)}</td><td>-</td><td></td></tr></tfoot></table></div>`;
+  return h;
+}
+
+// ========== MUTATIONS ==========
+function resolvePath(path) {
+  const parts = path.split('.');
+  let obj = data;
+  for (const p of parts) {
+    if (obj && obj[p] !== undefined) obj = obj[p];
+    else return null;
+  }
+  return obj;
+}
+
+function setVal(path, idx, key, val) {
+  const arr = resolvePath(path);
+  if (!arr || !arr[idx]) return;
+  arr[idx][key] = val;
+  if (path.startsWith('casa.financiamento')) calcValorAnual();
+  salvar();
+  render();
+}
+
+function delLinha(path, idx) {
+  const arr = resolvePath(path);
+  if (!arr) return;
+  arr.splice(idx, 1);
+  if (path.startsWith('casa.financiamento')) calcValorAnual();
+  salvar();
+  render();
+}
+
+function addLinhaMeses(path) { const a = resolvePath(path); if (!a) return; a.push(criarMes('')); salvar(); render(); }
+function addLinhaVD(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaValorData()); salvar(); render(); }
+function addLinhaMVD(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaMercadoValorData()); salvar(); render(); }
+function addLinhaPlano(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaPlano('')); salvar(); render(); }
+
+function addLinhaFinanc(path) {
+  const arr = resolvePath(path); if (!arr) return;
+  const ultimo = arr.length > 0 ? arr[arr.length - 1].anoMes : '';
+  let novo = '';
+  if (ultimo) {
+    const partes = ultimo.split(' - ');
+    if (partes.length === 2) {
+      let ano = parseInt(partes[0]);
+      let mesIdx = MESES.indexOf(partes[1]);
+      if (mesIdx >= 0 && mesIdx < 11) { novo = `${ano} - ${MESES[mesIdx + 1]}`; }
+      else { novo = `${ano + 1} - ${MESES[0]}`; }
+    }
+  }
+  arr.push(criarLinhaFinanciamento(novo || '')); salvar(); render();
+}
+
+function addLinhaVA(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaValorAnual('')); salvar(); render(); }
+function addLinhaItem(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaItem()); salvar(); render(); }
+function addLinhaBrenda(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaBrenda()); salvar(); render(); }
+function addLinhaOficina(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaOficina()); salvar(); render(); }
+function addLinhaSeguro(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaSeguro()); salvar(); render(); }
+function addLinhaCartao(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaCartao()); salvar(); render(); }
+function addLinhaJadapax(path) { const a = resolvePath(path); if (!a) return; a.push(criarLinhaJadapax()); salvar(); render(); }
+
+// ========== EXPORT ==========
+function exportarCSV() {
+  let csv = '\uFEFF';
+  const addRow = (...c) => { csv += c.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',') + '\n'; };
+
+  addRow('Planilha de Controle Financeiro'); addRow('');
+
+  addRow('BRENDA');
+  addRow('Emprestimo','Vr Pago','Pago Outros','Data','Data Pagamento');
+  for (const r of data.brenda) addRow(r.emprestimo, r.vrPago, r.pagoOutros, r.data, r.dataPagamento);
+  addRow('TOTAL','', fmt(sumCol(data.brenda,'vrPago')), fmt(sumCol(data.brenda,'pagoOutros')), '');
+  addRow('');
+
+  addRow('CARRO/MOTO');
+  for (const sub of ['carro','moto']) {
+    addRow('  '+sub.toUpperCase()); addRow('Valor','Data');
+    for (const r of data.carroMoto[sub]) addRow(r.valor, r.data);
+    addRow('TOTAL', fmt(sumCol(data.carroMoto[sub],'valor'))); addRow('');
+  }
+  addRow('  MECANICO CARRO'); addRow('Item','Valor','Vencimento','Pagamento');
+  for (const r of data.carroMoto.mecanicoCarro) addRow(r.item, r.valor, r.vencimento, r.pagamento);
+  addRow('TOTAL','', fmt(sumCol(data.carroMoto.mecanicoCarro,'valor'))); addRow('');
+  addRow('  MECANICO MOTO'); addRow('Item','Valor','Vencimento','Pagamento');
+  for (const r of data.carroMoto.mecanicoMoto) addRow(r.item, r.valor, r.vencimento, r.pagamento);
+  addRow('TOTAL','', fmt(sumCol(data.carroMoto.mecanicoMoto,'valor'))); addRow('');
+  addRow('  SEGURO CARRO'); addRow('Vr Previsto','Vr Pago','Vencimento','Pagamento');
+  for (const r of data.carroMoto.seguroCarro) addRow(r.vrPrevisto, r.vrPago, r.vencimento, r.pagamento);
+  addRow('TOTAL', fmt(sumCol(data.carroMoto.seguroCarro,'vrPrevisto')), fmt(sumCol(data.carroMoto.seguroCarro,'vrPago'))); addRow('');
+
+  addRow('CARTAO');
+  for (const sub of ['cef','mercadoPago','portoSeguro']) {
+    const nome = {cef:'CEF',mercadoPago:'Mercado Pago',portoSeguro:'Porto Seguro'}[sub];
+    addRow('  '+nome); addRow('Descricao','Valor','Data');
+    for (const r of data.cartao[sub]) addRow(r.descricao, r.valor, r.data);
+    addRow('TOTAL','', fmt(sumCol(data.cartao[sub],'valor'))); addRow('');
+  }
+
+  addRow('CASA');
+  for (const sec of ['agua','luz','internet']) {
+    addRow('  '+sec.toUpperCase()); addRow('Mes','Vr Previsto','Vr Pago','Dt Vencimento','Dt Pagamento');
+    for (const r of data.casa[sec]) addRow(r.mes, r.vrPrevisto, r.vrPago, r.dtVencimento, r.dtPagamento);
+    addRow('TOTAL', fmt(sumCol(data.casa[sec],'vrPrevisto')), fmt(sumCol(data.casa[sec],'vrPago'))); addRow('');
+  }
+  addRow('  FINANCIAMENTO'); addRow('Ano/Mes','Vr Previsto','Vr Pago','Vencimento','Pagamento');
+  for (const r of data.casa.financiamento) addRow(r.anoMes, r.vrPrevisto, r.vrPago, r.vencimento, r.pagamento);
+  addRow('TOTAL', fmt(sumCol(data.casa.financiamento,'vrPrevisto')), fmt(sumCol(data.casa.financiamento,'vrPago'))); addRow('');
+  addRow('  VALOR ANUAL'); addRow('Ano','Valor');
+  for (const r of data.casa.valorAnual) addRow(r.ano, r.valor);
+  addRow('TOTAL','', fmt(sumCol(data.casa.valorAnual,'valor'))); addRow('');
+  addRow('  MANUTENCAO'); addRow('Item','Valor','Data');
+  for (const r of data.casa.manutencao) addRow(r.item, r.valor, r.data);
+  addRow('TOTAL','', fmt(sumCol(data.casa.manutencao,'valor'))); addRow('');
+
+  addRow('E-COMMERCE'); addRow('Mercado','Valor','Data');
+  for (const r of data.ecommerce) addRow(r.mercado, r.valor, r.data);
+  addRow('TOTAL','', fmt(sumCol(data.ecommerce,'valor'))); addRow('');
+
+  addRow('OUTROS');
+  for (const sub of ['lazer','diversos']) {
+    addRow('  '+sub.toUpperCase()); addRow('Item','Valor','Data');
+    for (const r of data.outros[sub]) addRow(r.item, r.valor, r.data);
+    addRow('TOTAL','', fmt(sumCol(data.outros[sub],'valor'))); addRow('');
+  }
+
+  addRow('PLANOS');
+  for (const sub of ['saude','odonto']) {
+    addRow('  '+(sub==='saude'?'Plano de Saude':'Plano Odontologico')); addRow('Mes','Vr Previsto','Vr Pago','Data');
+    for (const r of data.planos[sub]) addRow(r.mes, r.vrPrevisto, r.vrPago, r.data);
+    addRow('TOTAL', fmt(sumCol(data.planos[sub],'vrPrevisto')), fmt(sumCol(data.planos[sub],'vrPago'))); addRow('');
+  }
+  addRow('  FARMACIA'); addRow('Valor','Data');
+  for (const r of data.planos.farmacia) addRow(r.valor, r.data);
+  addRow('TOTAL', fmt(sumCol(data.planos.farmacia,'valor'))); addRow('');
+  addRow('  JADAPAX'); addRow('Valor','Vencimento','Vr Pago','Pagamento');
+  for (const r of data.planos.jadapax) addRow(r.valor, r.vencimento, r.vrPago, r.pagamento);
+  addRow('TOTAL', fmt(sumCol(data.planos.jadapax,'valor')), '', fmt(sumCol(data.planos.jadapax,'vrPago'))); addRow('');
+
+  addRow('SUPERMERCADOS'); addRow('Mercado','Valor','Data');
+  for (const r of data.supermercados) addRow(r.mercado, r.valor, r.data);
+  addRow('TOTAL','', fmt(sumCol(data.supermercados,'valor')));
+
+  download(csv, 'planilha_financeira.csv', 'text/csv;charset=utf-8');
+}
+
+function exportarJSON() {
+  download(JSON.stringify(data, null, 2), 'planilha_financeira.json', 'application/json');
+}
+
+function exportarExcel() {
+  const wb = XLSX.utils.book_new();
+  function addSec(nome, cabecalho, linhas, mapeamento) {
+    const arr = [cabecalho];
+    for (const r of linhas) {
+      arr.push(mapeamento.map(k => {
+        let v = r[k[0]]; const n = parseFloat(String(v).replace(',','.'));
+        return k[1] === 'num' ? (isNaN(n) ? 0 : n) : (v || '');
+      }));
+    }
+    const ws = XLSX.utils.aoa_to_sheet(arr);
+    ws['!cols'] = cabecalho.map(h => ({ wch: Math.max(h.length * 1.2, 14) }));
+    XLSX.utils.book_append_sheet(wb, ws, nome.substring(0, 31));
+  }
+
+  addSec('Brenda',['Emprestimo','Vr Pago','Pago Outros','Data','Data Pagamento'], data.brenda,
+    [['emprestimo','s'],['vrPago','num'],['pagoOutros','num'],['data','s'],['dataPagamento','s']]);
+
+  addSec('Carro',['Valor','Data'], data.carroMoto.carro, [['valor','num'],['data','s']]);
+  addSec('Moto',['Valor','Data'], data.carroMoto.moto, [['valor','num'],['data','s']]);
+  addSec('Mecanico Carro',['Item','Valor','Vencimento','Pagamento'], data.carroMoto.mecanicoCarro,
+    [['item','s'],['valor','num'],['vencimento','s'],['pagamento','s']]);
+  addSec('Mecanico Moto',['Item','Valor','Vencimento','Pagamento'], data.carroMoto.mecanicoMoto,
+    [['item','s'],['valor','num'],['vencimento','s'],['pagamento','s']]);
+  addSec('Seguro Carro',['Vr Previsto','Vr Pago','Vencimento','Pagamento'], data.carroMoto.seguroCarro,
+    [['vrPrevisto','num'],['vrPago','num'],['vencimento','s'],['pagamento','s']]);
+
+  addSec('CEF',['Descricao','Valor','Data'], data.cartao.cef, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('Mercado Pago',['Descricao','Valor','Data'], data.cartao.mercadoPago, [['descricao','s'],['valor','num'],['data','s']]);
+  addSec('Porto Seguro',['Descricao','Valor','Data'], data.cartao.portoSeguro, [['descricao','s'],['valor','num'],['data','s']]);
+
+  addSec('Casa Agua',['Mes','Vr Previsto','Vr Pago','Dt Vencimento','Dt Pagamento'], data.casa.agua,
+    [['mes','s'],['vrPrevisto','num'],['vrPago','num'],['dtVencimento','s'],['dtPagamento','s']]);
+  addSec('Casa Luz',['Mes','Vr Previsto','Vr Pago','Dt Vencimento','Dt Pagamento'], data.casa.luz,
+    [['mes','s'],['vrPrevisto','num'],['vrPago','num'],['dtVencimento','s'],['dtPagamento','s']]);
+  addSec('Casa Internet',['Mes','Vr Previsto','Vr Pago','Dt Vencimento','Dt Pagamento'], data.casa.internet,
+    [['mes','s'],['vrPrevisto','num'],['vrPago','num'],['dtVencimento','s'],['dtPagamento','s']]);
+  addSec('Casa Financiamento',['Ano/Mes','Vr Previsto','Vr Pago','Vencimento','Pagamento'], data.casa.financiamento,
+    [['anoMes','s'],['vrPrevisto','num'],['vrPago','num'],['vencimento','s'],['pagamento','s']]);
+  addSec('Casa Valor Anual',['Ano','Valor'], data.casa.valorAnual, [['ano','s'],['valor','num']]);
+  addSec('Casa Manutencao',['Item','Valor','Data'], data.casa.manutencao, [['item','s'],['valor','num'],['data','s']]);
+
+  addSec('E-commerce',['Mercado','Valor','Data'], data.ecommerce, [['mercado','s'],['valor','num'],['data','s']]);
+
+  addSec('Lazer',['Item','Valor','Data'], data.outros.lazer, [['item','s'],['valor','num'],['data','s']]);
+  addSec('Diversos',['Item','Valor','Data'], data.outros.diversos, [['item','s'],['valor','num'],['data','s']]);
+
+  addSec('Plano Saude',['Mes','Vr Previsto','Vr Pago','Data'], data.planos.saude,
+    [['mes','s'],['vrPrevisto','num'],['vrPago','num'],['data','s']]);
+  addSec('Plano Odonto',['Mes','Vr Previsto','Vr Pago','Data'], data.planos.odonto,
+    [['mes','s'],['vrPrevisto','num'],['vrPago','num'],['data','s']]);
+  addSec('Farmacia',['Valor','Data'], data.planos.farmacia, [['valor','num'],['data','s']]);
+  addSec('Jadapax',['Valor','Vencimento','Vr Pago','Pagamento'], data.planos.jadapax,
+    [['valor','num'],['vencimento','s'],['vrPago','num'],['pagamento','s']]);
+
+  addSec('Supermercados',['Mercado','Valor','Data'], data.supermercados, [['mercado','s'],['valor','num'],['data','s']]);
+
+  XLSX.writeFile(wb, 'planilha_financeira.xlsx');
+}
+
+function importarExcel(input) {
+  const file = input.files[0];
+  if (!file) return;
+  if (!confirm('Importar o arquivo Excel substituira todos os dados atuais. Continuar?')) { input.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const wb = XLSX.read(e.target.result, { type: 'array' });
+    const map = [
+      ['Brenda', 'brenda', ['emprestimo','vrPago','pagoOutros','data','dataPagamento']],
+      ['Carro', 'carroMoto.carro', ['valor','data']],
+      ['Moto', 'carroMoto.moto', ['valor','data']],
+      ['Mecanico Carro', 'carroMoto.mecanicoCarro', ['item','valor','vencimento','pagamento']],
+      ['Mecanico Moto', 'carroMoto.mecanicoMoto', ['item','valor','vencimento','pagamento']],
+      ['Seguro Carro', 'carroMoto.seguroCarro', ['vrPrevisto','vrPago','vencimento','pagamento']],
+      ['CEF', 'cartao.cef', ['descricao','valor','data']],
+      ['Mercado Pago', 'cartao.mercadoPago', ['descricao','valor','data']],
+      ['Porto Seguro', 'cartao.portoSeguro', ['descricao','valor','data']],
+      ['Casa Agua', 'casa.agua', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
+      ['Casa Luz', 'casa.luz', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
+      ['Casa Internet', 'casa.internet', ['mes','vrPrevisto','vrPago','dtVencimento','dtPagamento']],
+      ['Casa Financiamento', 'casa.financiamento', ['anoMes','vrPrevisto','vrPago','vencimento','pagamento']],
+      ['Casa Valor Anual', 'casa.valorAnual', ['ano','valor']],
+      ['Casa Manutencao', 'casa.manutencao', ['item','valor','data']],
+      ['E-commerce', 'ecommerce', ['mercado','valor','data']],
+      ['Lazer', 'outros.lazer', ['item','valor','data']],
+      ['Diversos', 'outros.diversos', ['item','valor','data']],
+      ['Plano Saude', 'planos.saude', ['mes','vrPrevisto','vrPago','data']],
+      ['Plano Odonto', 'planos.odonto', ['mes','vrPrevisto','vrPago','data']],
+      ['Farmacia', 'planos.farmacia', ['valor','data']],
+      ['Jadapax', 'planos.jadapax', ['valor','vencimento','vrPago','pagamento']],
+      ['Supermercados', 'supermercados', ['mercado','valor','data']],
+    ];
+    for (const [sheetName, path, keys] of map) {
+      const ws = wb.Sheets[sheetName];
+      if (!ws) continue;
+      const json = XLSX.utils.sheet_to_json(ws, { header: 1 });
+      if (json.length < 2) continue;
+      const rows = json.slice(1).filter(r => r.some(c => c !== '' && c !== null && c !== undefined));
+      const arr = rows.map(r => {
+        const obj = {};
+        keys.forEach((k, i) => { obj[k] = r[i] !== undefined ? r[i] : ''; });
+        return obj;
+      });
+      const parts = path.split('.');
+      let obj = data;
+      for (let i = 0; i < parts.length - 1; i++) obj = obj[parts[i]];
+      obj[parts[parts.length - 1]] = arr;
+    }
+    calcValorAnual();
+    salvar();
+    render();
+    alert('Dados importados com sucesso!');
+  };
+  reader.readAsArrayBuffer(file);
+  input.value = '';
+}
+
+function mascaraData(el) {
+  let v = el.value.replace(/\D/g, '').substring(0, 8);
+  if (v.length > 4) v = v.substring(0,2) + '/' + v.substring(2,4) + '/' + v.substring(4);
+  else if (v.length > 2) v = v.substring(0,2) + '/' + v.substring(2);
+  el.value = v;
+}
+
+function download(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ========== INIT ==========
+render();
+</script>
+</body>
+</html>
